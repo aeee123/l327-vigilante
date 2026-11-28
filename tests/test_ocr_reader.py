@@ -61,6 +61,19 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(ocr.public_url('https://pbs.twimg.com/a.jpg'), 'https://pbs.twimg.com/a.jpg')
 
     @patch.object(ocr.subprocess, 'run')
+    def test_toronjal_retains_municipality_even_with_high_sparse_confidence(self, run):
+        header = 'page_num\tblock_num\tpar_num\tline_num\tconf\ttext\n'
+        def response(lines, score):
+            words = [f'1\t1\t1\t{i}\t{score}\t{word}\n'
+                     for i, line in enumerate(lines, 1) for word in line.split()]
+            return subprocess.CompletedProcess([], 0, stdout=header + ''.join(words))
+        run.side_effect = [response(['TOCOA', 'TORONJAL,'], 93),
+                           response(['TOCOA (COLONIAS Y BARRIOS): TORONJAL, DOCTORES'], 89)]
+        unit = ocr.recognize(Path('afiche.png'))
+        self.assertIn('TOCOA (COLONIAS Y BARRIOS): TORONJAL', unit['text'])
+        self.assertEqual(run.call_count, 2)
+
+    @patch.object(ocr.subprocess, 'run')
     def test_groups_tsv_into_lines_and_measures_confidence(self, run):
         run.return_value = subprocess.CompletedProcess([], 0, stdout='page_num\tblock_num\tpar_num\tline_num\tconf\ttext\n1\t1\t1\t1\t90\tL-327\n1\t1\t1\t1\t80\tsin\n1\t1\t1\t2\t70\tluz\n')
         result = ocr.recognize(Path('fake.png'))
