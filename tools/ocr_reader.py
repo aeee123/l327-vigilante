@@ -97,10 +97,24 @@ def recognize(path, mode="11"):
             scores.append(score)
     text = "\n".join(" ".join(words) for words in lines.values())
     unit = {"text": text, "confidence": round(sum(scores) / len(scores), 1) if scores else 0}
-    if mode == "11" and unit["confidence"] < 55:
-        alternative = recognize(path, "6")
-        if alternative["confidence"] > unit["confidence"]:
-            return alternative
+    if mode == "11":
+        # Sparse layout can omit whole rows even when its remaining words score highly.
+        def location_rows(value):
+            return sum(bool(re.search(r"\b(?:colonias? y barrios|aldeas?)\s*\)?:", line, re.I))
+                       for line in value["text"].splitlines())
+
+        has_circuit = re.search(r"\b[A-Z]{2,4}\s*[-_]\s*L\s*[-_]?\s*\d{3}\b", text, re.I)
+        def sector_context(value):
+            return any(re.search(r"\b(?:tocoa|la ceiba)\b.*\b(?:toronjal|potreritos)\b", line, re.I)
+                       for line in value["text"].splitlines())
+
+        sector = re.search(r"\b(?:toronjal|potreritos)\b", text, re.I)
+        if unit["confidence"] < 55 or (sector and not sector_context(unit)) or (not has_circuit and not location_rows(unit)):
+            alternative = recognize(path, "6")
+            if alternative["confidence"] >= 55 and (sector_context(alternative) or location_rows(alternative) > location_rows(unit)):
+                return alternative
+            if unit["confidence"] < 55 and alternative["confidence"] > unit["confidence"]:
+                return alternative
     return unit
 
 
