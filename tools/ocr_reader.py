@@ -213,9 +213,17 @@ def main():
             if isinstance(error, urllib.error.HTTPError):
                 category = f"descarga HTTP {error.code}"
             print(item["id"][:12], "OCR pendiente:", category)
-            api(base, token, "/ingest", {"id": item["id"], "error": category})
+            try:
+                api(base, token, "/ingest", {"id": item["id"], "error": category})
+            except (OSError, ValueError) as report_error:
+                print(item["id"][:12], "falló el registro del error:", type(report_error).__name__)
         else:
-            result = api(base, token, "/ingest", {"id": item["id"], "units": units})
+            try:
+                result = api(base, token, "/ingest", {"id": item["id"], "units": units})
+            except (OSError, ValueError) as ingest_error:
+                failures += 1
+                print(item["id"][:12], "resultado pendiente:", type(ingest_error).__name__)
+                continue
             if result.get("needs_review") or result.get("reason", "").startswith("OCR"):
                 reviews += 1
             print(item["id"][:12], json.dumps(result, ensure_ascii=False))
